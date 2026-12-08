@@ -1,58 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Skindrug Gist
 
-## Getting Started
+Skindrug Gist is a skincare guidance and marketplace website built for the brand. The public experience introduces the service, offers consultation and skin-assessment flows, and lists products and approved vendor shops. It also includes a vendor application/inventory portal and a password-protected staff workspace.
 
-First, run the development server:
+## What is in the repo
+
+- **Brand website (`/`)** — editable homepage copy, services, editorial/education section, product highlights, consultation calls to action, and links to marketplace and vendor features.
+- **Consultation request (`/api/consultations`)** — validates and stores requests, then the browser EmailJS SDK emails the team.
+- **Skin assessment (`/assessment`, `/api/skin-assessment`)** — a nine-part intake form with optional photos. On a self-hosted Node server, submissions and uploaded photos are written to a private local `data/` directory; assessment answers are emailed through EmailJS (uploaded photos are not attached).
+- **Marketplace (`/shops`, `/shops/[slug]`)** — public vendor store and product pages.
+- **Vendor portal (`/vendors/*`)** — application, email-confirmed sign-in, profile/dashboard, and inventory management. Vendor changes to products are held for staff approval.
+- **Admin workspace (`/admin`)** — password-protected homepage editor and vendor/product review tools. Its consultation dashboard currently shows sample preview records; it is not wired to a live consultation inbox.
+- **Supabase schema (`supabase-schema.sql`)** — homepage content and marketplace tables, grants, RLS policies, and product-moderation triggers.
+
+Payments are intentionally not implemented: the README and code describe checkout as disabled until Paystack split payments and vendor settlement/commission rules are agreed. Prescription-only products are out of scope for this initial marketplace.
+
+## Requirements and local development
+
+Use **Node.js 22 or newer** (the Supabase client dependency requires it). `.nvmrc` is set to 22.
 
 ```bash
+npm ci
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). Useful checks:
 
-## Consultation Email
+```bash
+npm run lint
+npm run build
+```
 
-Consultation requests are emailed through [Resend](https://resend.com). Copy `.env.example` to `.env.local` and set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and `CONSULTATION_NOTIFICATION_EMAIL`. The sender address must use a domain verified in Resend. Keep the API key on the server and out of `NEXT_PUBLIC_*` variables.
+## Configuration
 
-## Admin Website Editor
+### Form email delivery (EmailJS)
 
-The `/admin` workspace is protected by one server-side password. Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `ADMIN_SESSION_SECRET` to a random secret of at least 32 characters. Never use `NEXT_PUBLIC_*` for either value. Generate a session secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`, then add both values to `.env.local` and your deployment's server environment.
+The main website sends consultation and assessment notifications from server routes using the EmailJS Node SDK. Configure `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, and the server-only `EMAILJS_PRIVATE_KEY` in `.env.local` and in the public-site deployment. In EmailJS Account > Security, enable a private key. Configure the shared template with **To Email** `{{to_email}}`, **Subject** `{{subject}}`, **Reply-To** `{{reply_to}}`, and body variables `{{submission_type}}`, `{{name}}`, `{{email}}`, `{{goal}}`, `{{concerns}}`, and `{{message}}`. The public website always supplies the team inbox as its recipient server-side. Keep the EmailJS private key out of browser code and source control.
 
-Homepage edits are stored in Supabase so they persist on serverless hosting. Create a Supabase project, run [`supabase-schema.sql`](supabase-schema.sql) in its SQL editor, then set `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` and your deployment environment. Never expose the service-role key to the browser. Until these settings are present, the public homepage uses its built-in defaults and edits cannot be published. Restart the local dev server after changing `.env.local`.
+### Separate admin CMS
 
-After configuration, sign in at `/admin`, open **Website content**, edit the homepage sections, and choose **Publish changes**. The admin session expires after eight hours.
+A standalone CMS app is in `cms/` and previews on port 3006. It connects to the same Supabase project and provides the live consultation inbox with in-CMS email replies, vendor application decisions, product-by-product moderation, and private assessment records with expiring photo links. Follow `cms/README.md` to configure its server-only Supabase service-role key, owner login, and EmailJS private key, then deploy it separately at the desired admin subdomain. Keep the CMS server secrets private.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Admin workspace and homepage editor
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `ADMIN_SESSION_SECRET` to a random secret of at least 32 characters. Generate the session secret with:
 
-## Vendor Marketplace
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
-The shared public website has a vendor portal at `/vendors/login`, an application form at `/vendors/apply`, a public shop directory at `/shops`, and staff-only review pages at `/admin/vendors` and `/admin/products`. Vendors must verify their email and be approved by staff before they can manage inventory. New products and changes to product details require staff review; stock changes do not reset approval.
+Homepage content persists through Supabase. Create a Supabase project, run `supabase-schema.sql` in its SQL editor, and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never expose the service-role key to the browser. The `/admin` session expires after eight hours.
 
-To enable the marketplace, configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser authentication, plus `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` for staff actions. Keep the service-role key out of `NEXT_PUBLIC_*`. Apply [`supabase-schema.sql`](supabase-schema.sql) in the Supabase SQL editor. In Supabase Auth, enable email confirmations and add `https://YOUR-DOMAIN/vendors/auth/callback` (and your local callback URL during development) to the allowed redirect URLs. Use the same values in the deployment environment and restart/redeploy after changes.
+### Vendor marketplace
 
-Vendor application and product approvals are managed from the existing password-protected `/admin` workspace. Checkout remains intentionally disabled until Paystack split-payment configuration and the vendor settlement/commission policy are confirmed. Prescription-only products are outside this first marketplace release.
+Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for browser authentication, plus `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` for staff actions. Set these in `.env.local` for development and in the deployment host's server environment. Never commit `.env.local` or expose the service-role key in a `NEXT_PUBLIC_*` variable.
 
-The vendor schema has not been applied to the production Supabase project. Verify it in a non-production project before applying it to production.
+The initial schema is available as a Supabase CLI migration in `supabase/migrations/20261120134511_initial_skindrug_gist_schema.sql` and as a SQL Editor copy in `supabase-schema.sql`. For a **new or verified non-production project**, authenticate and link the CLI, then apply it:
 
-## Learn More
+```bash
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npm run db:status
+npm run db:push
+```
 
-To learn more about Next.js, take a look at the following resources:
+The Supabase database password may be requested by the CLI; enter it only in the local terminal, never in chat or a checked-in file. In Supabase Auth, enable email confirmation and allow the callback URL `https://YOUR-DOMAIN/vendors/auth/callback` (plus `http://localhost:3000/vendors/auth/callback` for local development). The local Supabase config also enables confirmation and permits localhost redirects. Configure a working SMTP/email provider for hosted Auth confirmation emails. The schema has not been applied to production; test it in a non-production project and review the policies before applying it to production.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Important deployment and privacy note
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Consultation requests, assessment answers, and skin photos are now stored in the connected Supabase project; assessment images use a private Storage bucket and are shared with the CMS through short-lived signed URLs. The standalone CMS needs the server-only `SUPABASE_SERVICE_ROLE_KEY`; without it, form submissions and admin views remain unavailable. Skin assessments can contain sensitive health information: maintain strict admin access, secure backups, and clear retention/deletion procedures. The API limits photo uploads to three JPEG, PNG, or WebP files of up to 5 MB each and validates image signatures. Email notifications/replies require the EmailJS server private key. The legacy `/admin` route still contains preview/sample consultation records; use the separate `cms/` application for the live inbox.
 
-## Deploy on Vercel
+## Deployment
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Deploy as a Node.js 22+ Next.js application. Set the environment variables above in the host, apply and test the Supabase schema, configure EmailJS's connected sender and allowed origins, and verify both intake flows and vendor email confirmation. Do not enable checkout until payment splits and settlement rules are implemented and tested.

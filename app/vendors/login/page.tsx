@@ -9,7 +9,7 @@ export default async function VendorLoginPage() {
   if (!getSupabasePublicConfig()) return <main className="vendor-page"><VendorSetupNotice /></main>;
 
   return (
-    <main className="vendor-page">
+    <main className="vendor-page vendor-login-page">
       <section className="vendor-panel">
         <Link className="vendor-back-link" href="/">← Skindrug Gist</Link>
         <p className="vendor-eyebrow">VENDOR WORKSPACE</p>

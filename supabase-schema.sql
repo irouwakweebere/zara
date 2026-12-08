@@ -77,6 +77,27 @@ grant update (name, description, category, price_ngn, stock_count, image_url, ac
 grant delete on public.vendor_products to authenticated;
 grant all on public.vendor_profiles, public.vendor_stores, public.vendor_products to service_role;
 
+-- Let public row policies check approval status without granting public access to vendor profiles.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to anon, authenticated;
+
+create or replace function private.is_approved_vendor(target_vendor_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.vendor_profiles profile
+    where profile.id = target_vendor_id and profile.status = 'approved'
+  );
+$$;
+revoke all on function private.is_approved_vendor(uuid) from public, anon, authenticated;
+grant execute on function private.is_approved_vendor(uuid) to anon, authenticated;
+
 drop policy if exists "Vendors can read their own profile" on public.vendor_profiles;
 create policy "Vendors can read their own profile"
   on public.vendor_profiles for select to authenticated
@@ -85,12 +106,7 @@ create policy "Vendors can read their own profile"
 drop policy if exists "Approved stores are public" on public.vendor_stores;
 create policy "Approved stores are public"
   on public.vendor_stores for select to anon, authenticated
-  using (
-    exists (
-      select 1 from public.vendor_profiles profile
-      where profile.id = vendor_stores.vendor_id and profile.status = 'approved'
-    )
-  );
+  using (private.is_approved_vendor(vendor_id));
 
 drop policy if exists "Approved vendors can update their store" on public.vendor_stores;
 create policy "Approved vendors can update their store"
@@ -117,10 +133,7 @@ create policy "Approved products are public"
     review_status = 'approved'
     and active
     and stock_count > 0
-    and exists (
-      select 1 from public.vendor_profiles profile
-      where profile.id = vendor_products.vendor_id and profile.status = 'approved'
-    )
+    and private.is_approved_vendor(vendor_id)
   );
 
 drop policy if exists "Vendors can read their own products" on public.vendor_products;
@@ -233,3 +246,58 @@ drop trigger if exists vendor_product_requires_review on public.vendor_products;
 create trigger vendor_product_requires_review
   before insert or update on public.vendor_products
   for each row execute function public.require_product_moderation();
+
+-- CMS: private client inbox and assessment records.
+create table if not exists public.consultation_requests (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null,
+  goal text not null default '',
+  concerns text not null default '',
+  status text not null default 'new' check (status in ('new', 'in_progress', 'replied', 'closed')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint consultation_request_name_len check (char_length(name) between 2 and 80),
+  constraint consultation_request_email_len check (char_length(email) between 3 and 254),
+  constraint consultation_request_concerns_len check (char_length(concerns) <= 800)
+);
+create index if not exists consultation_requests_created_idx on public.consultation_requests (created_at desc);
+create index if not exists consultation_requests_status_idx on public.consultation_requests (status, created_at desc);
+
+create table if not exists public.consultation_replies (
+  id uuid primary key default gen_random_uuid(),
+  consultation_id uuid not null references public.consultation_requests(id) on delete cascade,
+  admin_email text not null,
+  message text not null,
+  delivery_status text not null default 'sent' check (delivery_status in ('sent', 'failed')),
+  created_at timestamptz not null default now(),
+  constraint consultation_reply_message_len check (char_length(message) between 1 and 12000)
+);
+create index if not exists consultation_replies_request_idx on public.consultation_replies (consultation_id, created_at asc);
+
+create table if not exists public.skin_assessments (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null,
+  email text not null,
+  phone_number text not null,
+  answers jsonb not null default '{}'::jsonb,
+  photo_paths text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  constraint skin_assessment_name_len check (char_length(full_name) between 2 and 120),
+  constraint skin_assessment_email_len check (char_length(email) between 3 and 254),
+  constraint skin_assessment_phone_len check (char_length(phone_number) between 7 and 32),
+  constraint skin_assessment_answers_object check (jsonb_typeof(answers) = 'object'),
+  constraint skin_assessment_photo_count check (cardinality(photo_paths) <= 3)
+);
+create index if not exists skin_assessments_created_idx on public.skin_assessments (created_at desc);
+create index if not exists skin_assessments_email_idx on public.skin_assessments (lower(email));
+
+alter table public.consultation_requests enable row level security;
+alter table public.consultation_replies enable row level security;
+alter table public.skin_assessments enable row level security;
+revoke all on public.consultation_requests, public.consultation_replies, public.skin_assessments from anon, authenticated;
+grant all on public.consultation_requests, public.consultation_replies, public.skin_assessments to service_role;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('skin-assessment-photos', 'skin-assessment-photos', false, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update set public = false, file_size_limit = 5242880, allowed_mime_types = array['image/jpeg','image/png','image/webp'];

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The standalone CMS has its own Next.js build and ESLint scope.
+    "cms/**",
   ]),
 ]);
 

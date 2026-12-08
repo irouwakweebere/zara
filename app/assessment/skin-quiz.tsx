@@ -1,25 +1,26 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { updateGmailValidity } from "../lib/gmail-validation";
 
-const ageRanges = ["Under 18 years", "25-34 years", "35-44 years", "45-54 years", "55+"];
+const ageRanges = ["Under 18 years", "18-24 years", "25-34 years", "35-44 years", "45-54 years", "55 years and over"];
 const genders = ["Female", "Male", "Prefer not to say"];
 const skinTypes = ["Oily", "Dry", "Combination", "Normal", "Sensitive", "Not sure"];
-const skinTones = ["Very fair", "Fair", "Medium", "Tan/Caramel", "Deep", "Very deep"];
+const skinTones = ["Light brown", "Medium brown", "Tan/Caramel", "Deep brown", "Very deep brown"];
 const concernLocations = ["Face", "Neck", "Chest", "Back", "Arm", "Leg", "Entire body"];
-const mainConcerns = ["Acne", "Dark spots/post acne marks", "Hyperpigmentation", "Uneven skin tone", "Melasma", "Oily skin", "Dry skin", "Sun damage", "Sensitive", "Eczema", "Fine lines/wrinkles", "Textured skin", "Large pores", "Skin lighting cream damages", "Stretch mark"];
+const mainConcerns = ["Acne", "Dark spots or post-acne marks", "Hyperpigmentation", "Uneven skin tone", "Melasma", "Oily skin", "Dry skin", "Sun damage", "Sensitive skin", "Eczema", "Fine lines or wrinkles", "Textured skin", "Large pores", "Damage from skin-lightening creams", "Stretch marks"];
 const concernDurations = ["Less than a month", "1-3 months", "3-6 months", "6-12 months", "1 year"];
-const acneTypes = ["Black heads", "White heads", "Small head pimple", "Pus-filled pimple", "Cystic acne", "Acne scars", "I do not have acne"];
+const acneTypes = ["Blackheads", "Whiteheads", "Small pimples", "Pus-filled pimples", "Cystic acne", "Acne scars", "I do not have acne"];
 const periodOptions = ["Yes", "No", "I'm not sure", "Not applicable"];
 const routineConsistency = ["Daily", "Most days", "Occasionally", "Rarely"];
-const pastTreatments = ["Hydroquinone", "Kojic acid", "Tretinion", "Azelaic acid", "Vitamin c", "Chemical peels", "Steroidal cream"];
+const pastTreatments = ["Hydroquinone", "Kojic acid", "Tretinoin", "Azelaic acid", "Vitamin C", "Chemical peels", "Steroid creams"];
 const knownAllergies = ["Yes", "No", "Not sure"];
 const pregnancyOptions = ["Yes", "No", "Maybe"];
 const skinConditions = ["Vitiligo", "Rosacea", "Eczema", "Psoriasis", "Seborrheic dermatitis", "None", "Other"];
-const waterAmounts = ["Less than 1 litres", "2-3 litres", "More than 3 litres"];
+const waterAmounts = ["Less than 1 litre", "1-2 litres", "2-3 litres", "More than 3 litres"];
 const stressLevels = ["Low", "Moderate", "High"];
-const sleepAmounts = ["Less than 5 hours", "5-6 hours", "7-8 hours", "More than 8hours"];
-const consultationGoals = ["Clear acne", "Fade Hyperpigmentation", "Repair skin barrier", "Control oilliness", "Reduce sensitivity", "Brghten skin", "Build a skin routine", "Maintain a healthy skin"];
+const sleepAmounts = ["Less than 5 hours", "5-6 hours", "7-8 hours", "More than 8 hours"];
+const consultationGoals = ["Clear acne", "Fade hyperpigmentation", "Repair my skin barrier", "Control oiliness", "Reduce sensitivity", "Brighten my skin", "Build a skincare routine", "Maintain healthy skin"];
 
 const sectionTitles = ["CONSULTATION DETAILS", "SKIN PROFILE", "MAIN SKIN CONCERN", "ACNE ASSESSMENT (if applicable)", "CURRENT SKIN CARE ROUTINE", "PAST TREATMENT", "MEDICAL AND SAFETY SCREENING", "LIFESTYLE", "CONSULTATION GOAL & CONSENT"];
 
@@ -30,15 +31,23 @@ export default function SkinQuiz() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setIsSubmitting(true);
     setStatus(null);
+    const formData = new FormData(form);
     try {
-      const response = await fetch("/api/skin-assessment", { method: "POST", body: new FormData(event.currentTarget) });
+      const response = await fetch("/api/skin-assessment", { method: "POST", body: formData });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "We couldn't submit your consultation form.");
-      event.currentTarget.reset();
+      if (!response.ok) throw new Error(result.error ?? "We couldn't save your consultation form.");
+
+      if (result.emailSent === false) {
+        setStatus({ message: "Your assessment was saved, but we couldn't email the team just now. Please email skindrug.gist@gmail.com directly.", success: false });
+        return;
+      }
+
+      form.reset();
       setSection(0);
-      setStatus({ message: "Your consultation form was submitted successfully.", success: true });
+      setStatus({ message: "Your consultation form was submitted and emailed successfully.", success: true });
     } catch (error) {
       setStatus({ message: error instanceof Error ? error.message : "We couldn't submit your consultation form.", success: false });
     } finally {
@@ -52,29 +61,31 @@ export default function SkinQuiz() {
     const activeFields = form.querySelectorAll(`[data-section="${section}"]`);
     for (const field of Array.from(activeFields)) {
       if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) {
+        if (field instanceof HTMLInputElement && field.name === "emailAddress") updateGmailValidity(field);
         if (!field.checkValidity()) { field.reportValidity(); return; }
       }
     }
     setSection((current) => Math.min(current + 1, sectionTitles.length - 1));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 
   function goBack() {
     setSection((current) => Math.max(current - 1, 0));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 
   return (
     <section className="quiz-content" aria-labelledby="quiz-title">
       <p className="eyebrow">SKINDRUG_GIST CONSULTATION FORM</p>
       <h1 id="quiz-title">SKIN <em>consultation.</em></h1>
-      <p className="quiz-intro">Skindrug_gist welcomes you to this consultation session. Feel free to reach out to us via our WhatsApp number 08082884306.</p>
+      <p className="quiz-intro">Skindrug Gist welcomes you to this consultation. Questions? Email <a href="mailto:skindrug.gist@gmail.com?subject=Skindrug%20Gist%20skin%20consultation">skindrug.gist@gmail.com</a> or <a href="https://wa.me/2348082884306?text=Hi%20Skindrug%20Gist%2C%20I%20have%20a%20question%20about%20the%20skin%20consultation." target="_blank" rel="noopener noreferrer">message us on WhatsApp at 08082884306</a>.</p>
       <form className="quiz-card exact-assessment-form" onSubmit={handleSubmit}>
         <div className="assessment-progress"><span>SECTION {section + 1} OF {sectionTitles.length}</span><strong>{sectionTitles[section]}</strong><div><span style={{ width: `${((section + 1) / sectionTitles.length) * 100}%` }} /></div></div>
+        <p className="assessment-step-hint">Answer the questions shown in this section, then choose Next to continue. You can go back to review earlier answers.</p>
 
         <div hidden={section !== 0}>
           <label className="assessment-field">Full name *<input autoComplete="name" data-section="0" name="fullName" required /></label>
-          <label className="assessment-field">Email address *<input autoComplete="email" data-section="0" name="emailAddress" required type="email" /></label>
+          <label className="assessment-field">Email address *<input aria-describedby="assessment-gmail-hint" autoComplete="email" data-section="0" name="emailAddress" onInput={(event) => updateGmailValidity(event.currentTarget)} pattern="[A-Za-z0-9.+_-]+@gmail\.com" placeholder="you@gmail.com" required title="Enter a valid Gmail address ending in @gmail.com." type="email" /><small className="gmail-hint" id="assessment-gmail-hint">Use a valid Gmail address (name@gmail.com).</small></label>
           <label className="assessment-field">Phone number/ WhatsApp number *<input autoComplete="tel" data-section="0" name="phoneNumber" required type="tel" /></label>
           <fieldset className="assessment-fieldset"><legend>Age range</legend>{ageRanges.map((option) => <label className="assessment-radio" key={option}><input data-section="0" name="ageRange" type="radio" value={option} />{option}</label>)}</fieldset>
           <fieldset className="assessment-fieldset"><legend>Gender</legend>{genders.map((option) => <label className="assessment-radio" key={option}><input data-section="0" name="gender" type="radio" value={option} />{option}</label>)}</fieldset>
@@ -101,7 +112,7 @@ export default function SkinQuiz() {
           <label className="assessment-field">What cleanser are you using<input data-section="4" name="cleanser" /></label>
           <label className="assessment-field">What treatment products /serum are you using<input data-section="4" name="serum" /></label>
           <label className="assessment-field">What moisturizer are you using<input data-section="4" name="moisturizer" /></label>
-          <fieldset className="assessment-fieldset"><legend>What sunscreen are you using</legend>{["Option 1"].map((option) => <label className="assessment-radio" key={option}><input data-section="4" name="sunscreen" type="radio" value={option} />{option}</label>)}</fieldset>
+          <label className="assessment-field">What sunscreen are you using?<input data-section="4" name="sunscreen" /></label>
           <fieldset className="assessment-fieldset"><legend>How consistent are you with your routine</legend>{routineConsistency.map((option) => <label className="assessment-radio" key={option}><input data-section="4" name="routineConsistency" type="radio" value={option} />{option}</label>)}</fieldset>
         </div>
 
@@ -127,7 +138,7 @@ export default function SkinQuiz() {
         </div>
 
         <div hidden={section !== 8}>
-          <fieldset className="assessment-fieldset"><legend>What's your primary goal</legend>{consultationGoals.map((option) => <label className="assessment-radio" key={option}><input data-section="8" name="primaryGoal" type="radio" value={option} />{option}</label>)}</fieldset>
+          <fieldset className="assessment-fieldset"><legend>What&apos;s your primary goal</legend>{consultationGoals.map((option) => <label className="assessment-radio" key={option}><input data-section="8" name="primaryGoal" type="radio" value={option} />{option}</label>)}</fieldset>
           <label className="assessment-checkbox consent-question"><input data-section="8" name="consent" required type="checkbox" value="I understand that this consultation provides skincare guidance and does not replace a medical diagnosis or treatment from a licensed healthcare professional." />I understand that this consultation provides skincare guidance and does not replace a medical diagnosis or treatment from a licensed healthcare professional.</label>
           <label className="assessment-field">Upload clear photos of skin<input accept="image/*" data-section="8" multiple name="photos" type="file" /></label>
         </div>
