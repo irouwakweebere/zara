@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { createSupabaseBrowserClient } from "../lib/supabase/browser";
+import { updateGmailValidity } from "../lib/gmail-validation";
 
 type VendorAuthFormProps = {
   mode: "apply" | "login";
@@ -22,6 +23,10 @@ export default function VendorAuthForm({ mode }: VendorAuthFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
+    const emailField = form.elements.namedItem("email");
+    if (emailField instanceof HTMLInputElement) updateGmailValidity(emailField);
+    if (!form.reportValidity()) return;
+
     setMessage("");
     setError("");
     setIsSubmitting(true);
@@ -134,7 +139,8 @@ export default function VendorAuthForm({ mode }: VendorAuthFormProps) {
       )}
       <label>
         Email address
-        <input autoComplete="email" maxLength={254} name="email" required type="email" />
+        <input aria-describedby="vendor-gmail-hint" autoComplete="email" maxLength={254} name="email" onInput={(event) => updateGmailValidity(event.currentTarget)} pattern="[A-Za-z0-9.+_-]+@gmail\.com" placeholder="you@gmail.com" required title="Enter a valid Gmail address ending in @gmail.com." type="email" />
+        <small className="gmail-hint" id="vendor-gmail-hint">Use a valid Gmail address (name@gmail.com).</small>
       </label>
       <label>
         Password

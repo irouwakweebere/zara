@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { appendFile, mkdir } from "node:fs/promises";
-import path from "node:path";
-import { Resend } from "resend";
+import { createSupabaseAdminClient } from "@/app/lib/supabase/admin";
+import { isValidGmailAddress } from "@/app/lib/gmail-validation";
+import { sendEmailNotification } from "@/app/lib/emailjs-server";
 
 const allowedGoals = new Set([
   "Breakouts",
@@ -45,8 +44,8 @@ export async function POST(request: Request) {
   if (name.length < 2 || name.length > 80) {
     return Response.json({ error: "Please enter a name between 2 and 80 characters." }, { status: 400 });
   }
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return Response.json({ error: "Please enter a valid email address." }, { status: 400 });
+  if (email.length > 254 || !isValidGmailAddress(email)) {
+    return Response.json({ error: "Please enter a valid Gmail address ending in @gmail.com." }, { status: 400 });
   }
   if (!allowedGoals.has(goal)) {
     return Response.json({ error: "Please choose what you would like help with." }, { status: 400 });
@@ -58,51 +57,36 @@ export async function POST(request: Request) {
     return Response.json({ error: "Please agree to be contacted about your request." }, { status: 400 });
   }
 
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.RESEND_FROM_EMAIL?.trim();
-  const notificationEmail = process.env.CONSULTATION_NOTIFICATION_EMAIL?.trim();
-  if (!apiKey || !from || !notificationEmail) {
-    return Response.json({ error: "Consultation email delivery isn't configured yet." }, { status: 503 });
+  const supabase = createSupabaseAdminClient();
+  if (!supabase) {
+    return Response.json({ error: "The consultation inbox isn't connected yet. Please try again later." }, { status: 503 });
   }
 
-  const entry = {
-    id: randomUUID(),
-    name,
-    email,
-    goal,
-    concerns,
-    createdAt: new Date().toISOString(),
-  };
-
-  try {
-    const dataDirectory = path.join(process.cwd(), "data");
-    await mkdir(dataDirectory, { recursive: true });
-    await appendFile(path.join(dataDirectory, "consultations.jsonl"), `${JSON.stringify(entry)}\n`, "utf8");
-  } catch {
+  const { data: saved, error: saveError } = await supabase
+    .from("consultation_requests")
+    .insert({ name, email, goal, concerns })
+    .select("id")
+    .single();
+  if (saveError || !saved) {
     return Response.json({ error: "We couldn't save your request just now. Please try again shortly." }, { status: 500 });
   }
 
+  let emailSent = true;
   try {
-    const { error } = await new Resend(apiKey).emails.send({
-      from,
-      to: notificationEmail,
-      replyTo: email,
-      subject: "New consultation request",
-      text: [
-        `Name: ${name}`,
-        `Email: ${email}`,
-        `Goal: ${goal}`,
-        `Additional notes: ${concerns || "None"}`,
-        `Received: ${entry.createdAt}`,
-      ].join("\n"),
+    await sendEmailNotification({
+      to_email: "skindrug.gist@gmail.com",
+      name,
+      email,
+      reply_to: email,
+      subject: `Free consultation request — ${name}`,
+      submission_type: "Free consultation",
+      goal,
+      concerns: concerns || "None provided",
+      message: [`New free consultation request`, `Reference: ${saved.id}`, `Name: ${name}`, `Email: ${email}`, `Goal: ${goal}`, `Additional notes: ${concerns || "None provided"}`].join("\n"),
     });
-
-    if (error) {
-      return Response.json({ error: "We couldn't send your request right now. Please try again shortly." }, { status: 502 });
-    }
   } catch {
-    return Response.json({ error: "We couldn't send your request right now. Please try again shortly." }, { status: 502 });
+    emailSent = false;
   }
 
-  return Response.json({ received: true }, { status: 201 });
+  return Response.json({ received: true, emailSent, id: saved.id }, { status: 201 });
 }

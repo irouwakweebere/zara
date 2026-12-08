@@ -27,7 +27,7 @@ export default async function ShopsPage() {
     .order("store_name");
 
   return (
-    <main className="vendor-page">
+    <main className="vendor-page vendor-directory-page">
       <section className="vendor-directory">
         <Link className="vendor-back-link" href="/">← Skindrug Gist</Link>
         <p className="vendor-eyebrow">THE SKINDRUG GIST MARKETPLACE</p>

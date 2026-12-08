@@ -85,7 +85,7 @@ export const defaultSiteContent: SiteContent = {
     footerLast: "drug_Gist",
     footerTagline: "Thoughtful skincare for real life.",
     copyright: "© Created  by peace ",
-    contactEmail: "hello@truthskin.studio",
+    contactEmail: "skindrug.gist@gmail.com",
     tickerText: "SKINCARE SHOULD FEEL LIKE CARE, NOT A SECOND JOB",
   },
   hero: {
@@ -102,8 +102,8 @@ export const defaultSiteContent: SiteContent = {
     sealFirst: "CARE THAT",
     sealSecond: "STARTS WITH",
     sealFinal: "you",
-    imageUrl: "https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?auto=format&fit=crop&w=1450&q=88",
-    imageAlt: "Woman with healthy, natural skin in warm daylight",
+    imageUrl: "/images/hero-melanin.jpg",
+    imageAlt: "Dark-skinned Black woman with natural skin in warm daylight",
   },
   services: {
     eyebrow: "A LITTLE HELP, A LOT MORE CLARITY",
@@ -111,9 +111,9 @@ export const defaultSiteContent: SiteContent = {
     emphasis: "starts with you.",
     description: "No one-size-fits-all routines. Just a real person, a curious conversation, and a plan that makes sense for your skin.",
     items: [
-      { title: "The skin reset", copy: "A thoughtful 1:1 consultation to understand your skin, your habits, and what it actually needs.", detail: "FREE · 20 MINUTES" },
-      { title: "Routine, refined", copy: "A clear, uncomplicated routine built around your real life, not a shelf full of products.", detail: "PERSONALIZED PLAN" },
-      { title: "Ongoing guidance", copy: "Check in as your skin changes. We’ll adjust together, without the pressure or guesswork.", detail: "HERE WHEN YOU NEED US" },
+      { title: "Personalized skin quiz", copy: "Take a guided skin quiz that helps identify your skin type, needs and concerns before you choose a next step.", detail: "START YOUR SKIN ASSESSMENT" },
+      { title: "Guides, education + approved shops", copy: "Explore practical skincare guides, product combinations, and individually approved Nigerian vendors. Learn through articles, social posts and video explainers that demystify skincare.", detail: "GUIDES · LEARNING · TRUSTED SHOPS" },
+      { title: "Consultation templates", copy: "Find expert-informed consultation templates tailored to different skin conditions, goals and budgets.", detail: "TEMPLATES FOR YOUR NEEDS" },
     ],
   },
   learn: {
@@ -121,8 +121,8 @@ export const defaultSiteContent: SiteContent = {
     heading: "Get to know",
     emphasis: "your skin.",
     description: "A little knowledge can make everything feel less confusing. Start with the things your skin’s been trying to tell you.",
-    imageUrl: "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=1200&q=85",
-    imageAlt: "Simple skincare ingredients arranged in natural morning light",
+    imageUrl: "/images/learn-skincare.jpg",
+    imageAlt: "Dark-skinned Black woman applying serum in a warm bathroom",
     linkText: "Explore skin services",
     imageNoteFirst: "A softer approach",
     imageNoteSecond: "to your skincare shelf.",
@@ -139,9 +139,9 @@ export const defaultSiteContent: SiteContent = {
     description: "We believe in a small, considered routine. A few good things, chosen with care.",
     linkText: "Shop all essentials",
     items: [
-      { label: "01 / CLEANSE", name: "The Everyday Cleanser", description: "Soft, simple, no tight-skin feeling.", price: "$24", imageUrl: "https://images.unsplash.com/photo-1601049541289-9b1b7bbbfe19?auto=format&fit=crop&w=800&q=80", imageAlt: "Gentle cleanser bottle beside fresh green leaves" },
-      { label: "02 / NOURISH", name: "Cloud Nine Moisturizer", description: "A little comfort for your skin barrier.", price: "$32", imageUrl: "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=800&q=80", imageAlt: "Moisturizer jar in soft morning light" },
-      { label: "03 / PROTECT", name: "Everyday SPF 30", description: "Lightweight, easy, every single day.", price: "$28", imageUrl: "https://images.unsplash.com/photo-1556229010-6c3f2c9ca5f8?auto=format&fit=crop&w=800&q=80", imageAlt: "Sunscreen tube on a sunlit stone surface" },
+      { label: "CLEANSE", name: "The Everyday Cleanser", description: "Soft, simple, no tight-skin feeling.", price: "$24", imageUrl: "/images/product-cleanser.jpg", imageAlt: "Dark-skinned Black hands holding an amber cleanser bottle" },
+      { label: "NOURISH", name: "Cloud Nine Moisturizer", description: "A little comfort for your skin barrier.", price: "$32", imageUrl: "/images/product-moisturizer.jpg", imageAlt: "Dark-skinned Black woman applying moisturizer to her cheek" },
+      { label: "PROTECT", name: "Everyday SPF 30", description: "Lightweight, easy, every single day.", price: "$28", imageUrl: "/images/product-spf.jpg", imageAlt: "Dark-skinned Black woman applying sunscreen outdoors" },
     ],
   },
   closing: {
@@ -165,6 +165,7 @@ function validTextFields(record: Record<string, unknown>, limits: Record<string,
 function validImageUrl(value: unknown) {
   if (typeof value !== "string" || value.length > 2048) return false;
   if (!value) return true;
+  if (/^\/images\/[a-z0-9-]+\.(?:jpe?g|png|webp)$/i.test(value)) return true;
 
   try {
     return new URL(value).protocol === "https:";
@@ -173,8 +174,8 @@ function validImageUrl(value: unknown) {
   }
 }
 
-function validItems(value: unknown, limits: Record<string, number>) {
-  return Array.isArray(value) && value.length === 3 && value.every((item) => isRecord(item) && validTextFields(item, limits));
+function validItems(value: unknown, limits: Record<string, number>, expectedLength = 3) {
+  return Array.isArray(value) && value.length === expectedLength && value.every((item) => isRecord(item) && validTextFields(item, limits));
 }
 
 export function isSiteContent(value: unknown): value is SiteContent {
